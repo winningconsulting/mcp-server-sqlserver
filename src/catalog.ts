@@ -1,5 +1,6 @@
 import type sql from "mssql";
 import type { QueryToolCatalogDetail } from "./config.js";
+import { isProcedureObject } from "./procedures.js";
 
 export type TableKind = "table" | "view";
 
@@ -46,7 +47,9 @@ export async function listAccessibleObjects(
   pool: sql.ConnectionPool,
 ): Promise<AccessibleObject[]> {
   const result = await pool.request().query(LIST_OBJECTS_SQL);
-  return result.recordset.map(
+  return result.recordset.filter(
+    (row: { TABLE_NAME: string }) => !isProcedureObject(row.TABLE_NAME),
+  ).map(
     (row: {
       TABLE_SCHEMA: string;
       TABLE_NAME: string;
@@ -74,6 +77,7 @@ export async function listColumnsByObject(
     NUMERIC_PRECISION: number | null;
     NUMERIC_SCALE: number | null;
   }[]) {
+    if (isProcedureObject(row.TABLE_NAME)) continue;
     const key = `${row.TABLE_SCHEMA}.${row.TABLE_NAME}`;
     const list = map.get(key) ?? [];
     list.push({
@@ -171,13 +175,18 @@ const PAGINATION_GUIDANCE =
   " There is no row cap or query timeout in this server: large result sets are loaded fully into memory and returned as JSON, which can stress SQL Server, the Node process, and the MCP client. " +
   "For any query that might return many rows, use pagination (for example ORDER BY <key> OFFSET @skip ROWS FETCH NEXT @take ROWS ONLY, or TOP with a selective WHERE)—avoid unbounded SELECT * on large tables.";
 
+const PROCEDURES_NOTE =
+  " Company procedures are not available through this connector.";
+
 const QUERY_TOOL_BASE =
   "Run a SQL query against the connected database. Results are returned as JSON rows. " +
   "Access is limited to the SQL Server login configured for this server." +
+  PROCEDURES_NOTE +
   PAGINATION_GUIDANCE;
 
 const INSTRUCTIONS_BASE =
   "This server connects to Microsoft SQL Server. Access is limited to the configured login." +
+  PROCEDURES_NOTE +
   PAGINATION_GUIDANCE;
 
 function discoveryFooter(detail: QueryToolCatalogDetail): string {

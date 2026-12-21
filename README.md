@@ -6,7 +6,7 @@ Source repository: [github.com/winningconsulting/mcp-server-sqlserver](https://g
 
 ## Features
 
-- **Tools**: `query` — run SQL against the database using the configured login (no extra filtering in this process). Optional catalog detail in the tool description and server **instructions** is controlled by `MSSQL_QUERY_TOOL_CATALOG` (see below).
+- **Tools**: `query` — run SQL against the database using the configured login. A statement that names `W_Procedures` is refused, and that view is left out of the catalog and the schema resources. The login itself is unchanged, so another process using the same login can still read the view. Optional catalog detail in the tool description and server **instructions** is controlled by `MSSQL_QUERY_TOOL_CATALOG` (see below).
 - **Resources**: a **catalog** resource (`mssql://…/catalog`) plus per-table JSON schema (`mssql://…/<schema.table>/schema`), limited to objects visible to that login.
 - **Transport**: stdio only (for MCP clients such as Claude Desktop on the same machine).
 - **Configuration**: environment variables only (no connection string in CLI args and no `.env` file loading).

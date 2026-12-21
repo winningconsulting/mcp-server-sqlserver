@@ -18,6 +18,7 @@ import {
   type AccessibleObject,
   type ColumnMetadata,
 } from "./catalog.js";
+import { isProcedureObject, mentionsProcedures, PROCEDURES_UNAVAILABLE } from "./procedures.js";
 import {
   catalogUri,
   loadConfigFromEnv,
@@ -110,6 +111,9 @@ function registerHandlers(server: Server): void {
     }
 
     const { tableSchema, tableName } = parseTableSchemaUri(request.params.uri);
+    if (isProcedureObject(tableName)) {
+      throw new Error(PROCEDURES_UNAVAILABLE);
+    }
 
     const p = await getPool();
     const result = await p
@@ -175,6 +179,12 @@ function registerHandlers(server: Server): void {
     const sqlText = request.params.arguments?.sql;
     if (typeof sqlText !== "string") {
       throw new Error("Missing required argument: sql");
+    }
+    if (mentionsProcedures(sqlText)) {
+      return {
+        content: [{ type: "text", text: PROCEDURES_UNAVAILABLE }],
+        isError: true,
+      };
     }
 
     const p = await getPool();
