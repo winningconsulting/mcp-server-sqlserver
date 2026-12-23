@@ -6,8 +6,8 @@ Source repository: [github.com/winningconsulting/mcp-server-sqlserver](https://g
 
 ## Features
 
-- **Tools**: `query` — run SQL against the database using the configured login (no extra filtering in this process). Optional catalog detail in the tool description and server **instructions** is controlled by `MSSQL_QUERY_TOOL_CATALOG` (see below).
-- **Resources**: a **catalog** resource (`mssql://…/catalog`) plus per-table JSON schema (`mssql://…/<schema.table>/schema`), limited to objects visible to that login.
+- **Tools**: `query` — run SQL against the database using the configured login. Optional catalog detail in the tool description and server **instructions** is controlled by `MSSQL_QUERY_TOOL_CATALOG` (see below). Optional `MSSQL_IGNORE_OBJECTS` keeps named tables and views off this server's catalog, schema resources and `query` tool; the SQL login itself is unchanged.
+- **Resources**: a **catalog** resource (`mssql://…/catalog`) plus per-table JSON schema (`mssql://…/<schema.table>/schema`), limited to objects visible to that login and not listed in `MSSQL_IGNORE_OBJECTS`.
 - **Transport**: stdio only (for MCP clients such as Claude Desktop on the same machine).
 - **Configuration**: environment variables only (no connection string in CLI args and no `.env` file loading).
 
@@ -49,7 +49,7 @@ The server reads **`process.env` when the process starts**. It never reads a `.e
 **Connection (pick one style):**
 
 - **Option A — connection string:** set `MSSQL_CONNECTION_STRING` only (full ADO-style string for the `mssql` package).
-- **Option B — discrete settings:** set `MSSQL_HOST` (or `MSSQL_SERVER`), `MSSQL_DATABASE` (or `MSSQL_DB`), `MSSQL_USER`, and `MSSQL_PASSWORD`. Add optional `MSSQL_PORT`, `MSSQL_ENCRYPT`, `MSSQL_TRUST_SERVER_CERTIFICATE`, `MSSQL_APPLICATION_INTENT`, and `MSSQL_QUERY_TOOL_CATALOG` as needed.
+- **Option B — discrete settings:** set `MSSQL_HOST` (or `MSSQL_SERVER`), `MSSQL_DATABASE` (or `MSSQL_DB`), `MSSQL_USER`, and `MSSQL_PASSWORD`. Add optional `MSSQL_PORT`, `MSSQL_ENCRYPT`, `MSSQL_TRUST_SERVER_CERTIFICATE`, `MSSQL_APPLICATION_INTENT`, `MSSQL_QUERY_TOOL_CATALOG`, and `MSSQL_IGNORE_OBJECTS` as needed.
 
 If both are present, the implementation uses the connection string when `MSSQL_CONNECTION_STRING` is set.
 
@@ -67,6 +67,7 @@ If both are present, the implementation uses the connection string when `MSSQL_C
 | `MSSQL_TRUST_SERVER_CERTIFICATE` | No | Default `false` |
 | `MSSQL_APPLICATION_INTENT` | No | Set to `ReadOnly` for read-intent routing (Always On) |
 | `MSSQL_QUERY_TOOL_CATALOG` | No | How much schema is embedded in the `query` tool description and server instructions: `none`, `names` (default), or `schema` |
+| `MSSQL_IGNORE_OBJECTS` | No | Comma-separated table or view names to leave out of the catalog, schema resources and `query` tool. A name may be bare (`Orders`) or schema-qualified (`dbo.Orders`) |
 
 \* Not required if `MSSQL_CONNECTION_STRING` is set.
 
@@ -81,6 +82,12 @@ Optional. Controls how much the server embeds in the **`query` tool description*
 | `schema` | `full`, `columns` | Lists each object with column names, SQL types, and nullability |
 
 MCP **resources** (catalog and per-table `/schema` URIs) are always available regardless of this setting. Use `none` if you want a smaller tool payload and rely on resources instead; use `schema` when your client does not read resources and you want columns inlined (can be large for many objects).
+
+### Ignored objects (`MSSQL_IGNORE_OBJECTS`)
+
+Optional. Comma-separated table or view names. Matching is case-insensitive. A listed object is omitted from the catalog, from schema resources, and from the names embedded in the `query` tool. A `query` statement that names that object as an identifier is refused.
+
+This setting only shapes what this MCP server shows and accepts. The SQL login is unchanged, so another process using the same login can still read those objects. It is not a substitute for SQL Server permissions.
 
 ### Claude Desktop (example)
 
@@ -116,7 +123,7 @@ The `query` tool returns the **entire** result set as JSON. This server does **n
 
 ## Security
 
-**All access control must be enforced on SQL Server.** This MCP server runs whatever SQL the client sends, using the credentials you configure. It does not implement object allowlists, read-only keyword checks, or blocks on system catalogs in Node—those approaches are easy to get wrong and do not protect you if someone connects with the same login outside MCP.
+**All access control must be enforced on SQL Server.** This MCP server runs the SQL the client sends, using the credentials you configure. `MSSQL_IGNORE_OBJECTS` can hide named tables and views from this server's catalog and refuse a statement that names them; it does not change the login, and it does not protect you if someone connects with the same login outside MCP. The server does not implement read-only keyword checks or blocks on system catalogs.
 
 Use a dedicated login with least privilege:
 

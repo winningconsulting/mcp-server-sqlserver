@@ -1,5 +1,6 @@
 import type sql from "mssql";
 import type { QueryToolCatalogDetail } from "./config.js";
+import { isIgnoredObject, type IgnoredObject } from "./ignore.js";
 
 export type TableKind = "table" | "view";
 
@@ -44,23 +45,30 @@ const LIST_COLUMNS_SQL = `
 
 export async function listAccessibleObjects(
   pool: sql.ConnectionPool,
+  ignored: IgnoredObject[] = [],
 ): Promise<AccessibleObject[]> {
   const result = await pool.request().query(LIST_OBJECTS_SQL);
-  return result.recordset.map(
-    (row: {
-      TABLE_SCHEMA: string;
-      TABLE_NAME: string;
-      TABLE_TYPE: string;
-    }) => ({
-      schema: row.TABLE_SCHEMA,
-      name: row.TABLE_NAME,
-      kind: row.TABLE_TYPE === "VIEW" ? ("view" as const) : ("table" as const),
-    }),
-  );
+  return result.recordset
+    .filter(
+      (row: { TABLE_SCHEMA: string; TABLE_NAME: string }) =>
+        !isIgnoredObject(row.TABLE_SCHEMA, row.TABLE_NAME, ignored),
+    )
+    .map(
+      (row: {
+        TABLE_SCHEMA: string;
+        TABLE_NAME: string;
+        TABLE_TYPE: string;
+      }) => ({
+        schema: row.TABLE_SCHEMA,
+        name: row.TABLE_NAME,
+        kind: row.TABLE_TYPE === "VIEW" ? ("view" as const) : ("table" as const),
+      }),
+    );
 }
 
 export async function listColumnsByObject(
   pool: sql.ConnectionPool,
+  ignored: IgnoredObject[] = [],
 ): Promise<Map<string, ColumnMetadata[]>> {
   const result = await pool.request().query(LIST_COLUMNS_SQL);
   const map = new Map<string, ColumnMetadata[]>();
@@ -74,6 +82,7 @@ export async function listColumnsByObject(
     NUMERIC_PRECISION: number | null;
     NUMERIC_SCALE: number | null;
   }[]) {
+    if (isIgnoredObject(row.TABLE_SCHEMA, row.TABLE_NAME, ignored)) continue;
     const key = `${row.TABLE_SCHEMA}.${row.TABLE_NAME}`;
     const list = map.get(key) ?? [];
     list.push({

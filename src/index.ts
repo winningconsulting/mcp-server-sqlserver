@@ -26,9 +26,16 @@ import {
   resourceBaseUrl,
   tableSchemaUri,
 } from "./config.js";
+import {
+  IGNORED_OBJECT,
+  isIgnoredObject,
+  loadIgnoredObjectsFromEnv,
+  mentionsIgnoredObject,
+} from "./ignore.js";
 
 const dbConfig = loadConfigFromEnv();
 const queryToolCatalogDetail = loadQueryToolCatalogDetailFromEnv();
+const ignoredObjects = loadIgnoredObjectsFromEnv();
 const baseUrl = resourceBaseUrl(dbConfig);
 let pool: sql.ConnectionPool | null = null;
 let accessibleObjects: AccessibleObject[] = [];
@@ -42,7 +49,7 @@ async function getPool(): Promise<sql.ConnectionPool> {
 
 async function refreshAccessibleObjects(): Promise<void> {
   const p = await getPool();
-  accessibleObjects = await listAccessibleObjects(p);
+  accessibleObjects = await listAccessibleObjects(p, ignoredObjects);
 }
 
 async function loadColumnsIfNeeded(): Promise<
@@ -52,7 +59,7 @@ async function loadColumnsIfNeeded(): Promise<
     return undefined;
   }
   const p = await getPool();
-  return listColumnsByObject(p);
+  return listColumnsByObject(p, ignoredObjects);
 }
 
 function createServer(
@@ -110,6 +117,9 @@ function registerHandlers(server: Server): void {
     }
 
     const { tableSchema, tableName } = parseTableSchemaUri(request.params.uri);
+    if (isIgnoredObject(tableSchema, tableName, ignoredObjects)) {
+      throw new Error(IGNORED_OBJECT);
+    }
 
     const p = await getPool();
     const result = await p
@@ -175,6 +185,12 @@ function registerHandlers(server: Server): void {
     const sqlText = request.params.arguments?.sql;
     if (typeof sqlText !== "string") {
       throw new Error("Missing required argument: sql");
+    }
+    if (mentionsIgnoredObject(sqlText, ignoredObjects)) {
+      return {
+        content: [{ type: "text", text: IGNORED_OBJECT }],
+        isError: true,
+      };
     }
 
     const p = await getPool();

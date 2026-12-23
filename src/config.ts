@@ -28,7 +28,8 @@ function envBool(name: string, defaultValue: boolean): boolean {
  * MSSQL_HOST, MSSQL_DATABASE, MSSQL_USER, MSSQL_PASSWORD
  * Optional: MSSQL_PORT (1433), MSSQL_ENCRYPT, MSSQL_TRUST_SERVER_CERTIFICATE,
  *           MSSQL_APPLICATION_INTENT (ReadOnly | ReadWrite),
- *           MSSQL_QUERY_TOOL_CATALOG (none | names | schema)
+ *           MSSQL_QUERY_TOOL_CATALOG (none | names | schema),
+ *           MSSQL_IGNORE_OBJECTS (comma-separated table or view names)
  */
 export function loadConfigFromEnv(): SqlServerConfig {
   const connectionString = env("MSSQL_CONNECTION_STRING");
